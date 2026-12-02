@@ -33,7 +33,8 @@
     <strong id="turnState" aria-live="polite"></strong><span id="turnRuleState"></span><button id="nextTurn" data-i18n>下一回合</button>
   </div>
   <section class="workspace" aria-label="法術整備">
-    <div class="section-head"><h2 data-i18n>整備欄</h2><div class="actions"><button id="scrollLeft" aria-label="向左捲動">←</button><button id="scrollRight" aria-label="向右捲動">→</button><button id="addSpell" class="primary" data-i18n>＋ 新增法術</button></div></div>
+    <div class="section-head"><div class="board-heading"><h2 data-i18n>整備欄</h2><div class="layout-switch" role="group" aria-label="整備欄排列"><button id="layoutColumns" type="button" aria-pressed="true" data-i18n>直排</button><button id="layoutRows" type="button" aria-pressed="false" data-i18n>橫排</button></div></div><div class="actions"><button id="scrollLeft" aria-label="向左捲動">←</button><button id="scrollRight" aria-label="向右捲動">→</button><button id="editSpells" type="button" aria-pressed="false" data-i18n>編輯</button><button id="addSpell" class="primary" data-i18n>＋ 新增法術</button></div></div>
+    <p class="board-help" data-i18n>在法術卡上按右鍵，或點法術名稱，再選擇「使用」及要消耗的法術位或次數。</p>
     <div id="legend" class="origin-legend"></div>
     <div id="board" tabindex="0" aria-label="法術環位與卡片"></div>
   </section>
@@ -45,6 +46,7 @@
 </main>
 <dialog id="editor"><div class="dialog-shell"><div class="dialog-top"><h2 id="dialogTitle"></h2><button id="closeEditor" aria-label="關閉">✕</button></div><div id="dialogBody"></div></div></dialog>
 <dialog id="viewer"><div class="dialog-shell"><div class="dialog-top"><h2 id="viewTitle"></h2><div class="actions"><button id="backSide" data-i18n>反面</button><button id="closeViewer" aria-label="關閉圖片">✕</button></div></div><div id="viewBody"><img id="viewImage" alt="法術卡預覽"></div></div></dialog>
+<div id="castMenu" role="group" aria-label="施放方式" tabindex="-1" hidden></div>
 <div role="status" id="toast" hidden></div>
 <script>/* MESSAGES */</script>
 <script>/* I18N */</script>

@@ -13,6 +13,7 @@ class Control {
   this.hidden = false;
   this.textContent = '';
   this.listeners = {};
+  this.style = {};
  }
  get value() {return this._value??(this.tag==='select'?(this.children.find(n=>n.selected)||this.children[0])?.value??'':'');}
  set value(v) {this._value=String(v);}
@@ -29,6 +30,7 @@ class Control {
  click() {return (this.onclick||this.listeners.click)?.();}
  select() {this.selected=true;}
  focus() {}
+ getBoundingClientRect() {return {left:20,bottom:40,width:160,height:120};}
  scrollIntoView() {}
  remove() {this.parentElement.children=this.parentElement.children.filter(n=>n!==this);}
 }
@@ -53,7 +55,7 @@ const scope={
   documentElement:root,querySelectorAll:selector=>staticControls.filter(el=>selector.slice(1,-1) in el.attributes)},
  navigator:{language:'zh-TW'},
  localStorage:{getItem:key=>preferences.get(key),setItem:(key,value)=>preferences.set(key,value)},
- window:{addEventListener(){}},confirm:()=>true,Blob,URL,console,
+ window:{innerWidth:1200,innerHeight:800,addEventListener(){}},confirm:()=>true,Blob,URL,console,
  crypto:webcrypto,setTimeout(){},clearTimeout(){},Date,Intl,
  assert
 };
@@ -70,6 +72,17 @@ const label=label=>all(e=>e.tag==='label'&&e.children[0]?.textContent===label)[0
 const submit=()=>nodes.dialogBody.children[0].onsubmit({preventDefault(){}});
 (async()=>{
  assert.equal(nodes.name.textContent,'未命名角色');
+ assert.deepEqual(nodes.board.children.map(lane=>lane.children[0].children[0].textContent),['戲法','一環','種族先天法術']);
+ const layoutProject=run('projectText()');
+ nodes.layoutRows.click();
+ assert.equal(nodes.board.attributes['data-layout'],'rows');
+ assert.equal(nodes.layoutRows.attributes['aria-pressed'],'true');
+ assert.equal(nodes.scrollLeft.hidden,true);
+ assert.equal(preferences.get('dnd-spell-prep.board-layout'),'rows');
+ assert.equal(run('projectText()'),layoutProject);
+ nodes.layoutColumns.click();
+ assert.equal(nodes.board.attributes['data-layout'],'columns');
+ assert.equal(nodes.scrollLeft.hidden,false);
  eq(run('pools(cNow()).slots.slice(0,3)'),[2,0,0]);
  run(`cNow().jobs=[{job:'ranger',level:3},{job:'wizard',level:3}]`);
  eq(run('pools(cNow()).slots.slice(0,4)'),[4,3,2,0]);
@@ -104,14 +117,47 @@ const submit=()=>nodes.dialogBody.children[0].onsubmit({preventDefault(){}});
  await submit();
  assert.equal(run("origin(cNow(),cNow().spells[0])"),'secondary');
  assert.ok(find(nodes.board,e=>e.className?.includes('spell origin-secondary')).length);
- const use=()=>find(nodes.board,e=>e.attributes['aria-label']==='使用 魔法飛彈')[0];
- const way=()=>find(nodes.board,e=>e.attributes['aria-label']==='施放方式 魔法飛彈')[0];
- way().value='slot:0';use().click();
+ const spellCard=()=>find(nodes.board,e=>e.className?.includes('spell origin-secondary'))[0];
+ const editButtons=()=>find(nodes.board,e=>e.tag==='button'&&e.attributes['aria-label']?.startsWith('編輯 '));
+ assert.equal(editButtons().length,0);
+ assert.equal(nodes.editSpells.attributes['aria-pressed'],'false');
+ nodes.editSpells.click();
+ assert.equal(nodes.editSpells.textContent,'完成編輯');
+ assert.equal(editButtons().length,run('allSpells(cNow()).length'));
+ editButtons().find(e=>e.attributes['aria-label']==='編輯 魔法飛彈').click();
+ assert.equal(label('法術名稱').value,'魔法飛彈');
+ nodes.closeEditor.click();
+ nodes.editSpells.click();
+ assert.equal(editButtons().length,0);
+
+ assert.equal(find(spellCard(),e=>e.className==='cast').length,0);
+ const beforeMenuLog=nodes.log.value;
+ let prevented=false;
+ spellCard().oncontextmenu({clientX:1190,clientY:790,preventDefault:()=>{prevented=true;}});
+ assert.ok(prevented);
+ assert.equal(nodes.castMenu.hidden,false);
+ assert.equal(nodes.castMenu.style.left,'1032px');
+ assert.equal(nodes.castMenu.style.top,'672px');
+ assert.equal(run('cNow().used[0]'),1);
+ assert.equal(nodes.log.value,beforeMenuLog);
+ const menuOption=caption=>find(nodes.castMenu,e=>e.textContent===caption)[0];
+ menuOption('使用 · 一環法術位').click();
+ assert.equal(nodes.castMenu.hidden,true);
  assert.equal(run('cNow().used[0]'),2);
  assert.ok(nodes.log.value.includes('魔法飛彈'));
  assert.ok(find(nodes.summary,e=>e.textContent==='★★★☆☆').length);
- way().value='pact';use().click();
+
+ find(spellCard(),e=>e.className==='spell-name-button')[0].click();
+ assert.equal(run('cNow().pactUsed'),0);
+ menuOption('使用 · 契約・三環').click();
  assert.equal(run('cNow().pactUsed'),1);
+ const savedCounts=run('cNow().used.slice()');
+ run("cNow().rules.turn24=true;cNow().turn.slot=true;render()");
+ spellCard().oncontextmenu({clientX:40,clientY:70,preventDefault(){}});
+ assert.equal(find(nodes.castMenu,e=>e.className==='cast-menu-option').length,0);
+ assert.ok(find(nodes.castMenu,e=>e.textContent.includes('已消耗法術位')).length);
+ eq(run('cNow().used'),Array.from(savedCounts));
+ run("cNow().rules.turn24=false;cNow().turn.slot=false;render()");
  run("cast(cNow(),autoCards(cNow()).find(s=>s.name==='妖火術'),'free')");
  assert.equal(run("cNow().spellUsed['innate:24:drow:1']"),1);
  assert.equal(run("castOptions(cNow(),pools(cNow()),autoCards(cNow()).find(s=>s.name==='妖火術')).some(([m])=>m==='free')"),false);
@@ -136,12 +182,45 @@ const submit=()=>nodes.dialogBody.children[0].onsubmit({preventDefault(){}});
  const png='data:image/png;base64,iVBORw0KGgo=';
  scope.png=png;
  run("cNow().spells[0].front=png;cNow().spells[0].back=png;render()");
- const viewBtn=find(nodes.board,e=>e.attributes['aria-label']==='放大 魔法飛彈')[0];
- viewBtn.click();
+ const imgButton=()=>find(nodes.board,e=>e.attributes['aria-label']==='開啟 魔法飛彈 圖片')[0];
+ assert.ok(imgButton());
+ assert.equal(imgButton().parentElement.children[0].textContent,'魔法飛彈');
+ assert.equal(find(nodes.board,e=>e.tag==='img').length,0);
+ imgButton().click();
  assert.ok(nodes.viewTitle.textContent.endsWith('正面'));
+ assert.equal(nodes.backSide.hidden,false);
  nodes.backSide.click();
  assert.ok(nodes.viewTitle.textContent.endsWith('反面'));
  nodes.closeViewer.click();
+
+ const previewNodes=Object.fromEntries(['closeViewer','viewImage','viewTitle','backSide'].map(key=>[key,new Control('preview')]));
+ const pane=new Control('div');
+ pane.querySelector=selector=>previewNodes[selector.slice(1)];
+ nodes.viewer.firstElementChild={cloneNode:()=>pane};
+ scope.document.querySelector=()=>({cloneNode:()=>new Control('style')});
+ const popup={
+  document:{documentElement:{},head:new Control('head'),body:new Control('body')},
+  addEventListener(){},close(){this.closed=true}
+ };
+ scope.window.open=()=>popup;
+ imgButton().click();
+ assert.equal(popup.document.title,'魔法飛彈');
+ assert.equal(popup.document.body.children[0],pane);
+ assert.equal(previewNodes.viewImage.src,png);
+ assert.ok(previewNodes.viewTitle.textContent.endsWith('正面'));
+ previewNodes.backSide.click();
+ assert.ok(previewNodes.viewTitle.textContent.endsWith('反面'));
+ previewNodes.closeViewer.onclick();
+ assert.equal(popup.closed,true);
+ delete scope.window.open;
+
+ run("cNow().spells[0].front='';render()");
+ imgButton().click();
+ assert.equal(nodes.viewImage.src,png);
+ assert.equal(nodes.viewTitle.textContent,'魔法飛彈');
+ assert.equal(nodes.backSide.hidden,true);
+ nodes.closeViewer.click();
+ run("cNow().spells[0].front=png;render()");
  nodes.log.ondblclick({currentTarget:nodes.log});
  assert.ok(nodes.log.selected);
  const capture={name:'test.dndprep'};

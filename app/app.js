@@ -42,6 +42,13 @@ let fileName = '';
 let fileBusy = false;
 let toastTimer;
 const undo = new Map();
+const BOARD_LAYOUT_KEY = 'dnd-spell-prep.board-layout';
+let boardLayout = 'columns';
+let editingSpells = false;
+let castMenuTrigger = null;
+try {
+ if(globalThis.localStorage?.getItem(BOARD_LAYOUT_KEY)==='rows') boardLayout='rows';
+} catch {}
 function cNow() {return project.characters.find(c=>c.id===project.active);}
 function toast(message) {
  clearTimeout(toastTimer);
@@ -225,7 +232,64 @@ function cast(c,s,mode) {
  const turnLabel=track?t('第 {0} 回合',c.turn.number)+' · '+t(CAST_TIMES[s.castTime||'action'])+' · ':'';
  update(c,turnLabel+t('施放 {0}（{1}）',s.name,option[1]+freeRing+useSlot+leftCharge));
 }
+function closeCastMenu(restoreFocus=false) {
+ const menu=$('castMenu');
+ menu.hidden=true;
+ menu.replaceChildren();
+ if(castMenuTrigger) {
+  castMenuTrigger.setAttribute('aria-expanded','false');
+  if(restoreFocus) castMenuTrigger.focus({preventScroll:true});
+  castMenuTrigger=null;
+ }
+}
+function openCastMenu(c,s,trigger,point) {
+ closeCastMenu();
+ const menu=$('castMenu');
+ const {options,reason}=castChoices(c,pools(c),s);
+ menu.append(element('strong','cast-menu-heading',s.name));
+ for(const [mode,label] of options) {
+  menu.append(btn(t('使用 · {0}',label),()=>{
+   closeCastMenu();
+   cast(c,s,mode);
+   $('board').focus({preventScroll:true});
+  },'cast-menu-option'));
+ }
+ if(!options.length) {
+  menu.append(element('p','cast-menu-empty',reason||t('無可用次數')));
+ }
+ castMenuTrigger=trigger;
+ trigger.setAttribute('aria-expanded','true');
+ const anchor=trigger.getBoundingClientRect();
+ menu.hidden=false;
+ const {width,height}=menu.getBoundingClientRect();
+ const x=point?.x??anchor.left;
+ const y=point?.y??anchor.bottom+4;
+ menu.style.left=Math.max(8,Math.min(x,window.innerWidth-width-8))+'px';
+ menu.style.top=Math.max(8,Math.min(y,window.innerHeight-height-8))+'px';
+ (options.length?menu.children[1]:menu).focus({preventScroll:true});
+}
+function updateSpellEditButton() {
+ const button=$('editSpells');
+ button.setAttribute('aria-pressed',String(editingSpells));
+ button.textContent=editingSpells?t('完成編輯'):t('編輯');
+}
+function applyBoardLayout() {
+ const rows=boardLayout==='rows';
+ $('board').setAttribute('data-layout',boardLayout);
+ $('layoutColumns').setAttribute('aria-pressed',String(!rows));
+ $('layoutRows').setAttribute('aria-pressed',String(rows));
+ $('scrollLeft').hidden=$('scrollRight').hidden=rows;
+}
+function setBoardLayout(layout) {
+ closeCastMenu();
+ boardLayout=layout;
+ try {globalThis.localStorage?.setItem(BOARD_LAYOUT_KEY,boardLayout);} catch {}
+ applyBoardLayout();
+ $('board').scrollLeft=0;
+}
 function renderBoard(c,p) {
+ closeCastMenu();
+ updateSpellEditButton();
  const board=$('board');
  const scroll = board.scrollLeft;
  const spells=allSpells(c);
@@ -235,7 +299,7 @@ function renderBoard(c,p) {
  board.replaceChildren();
  $('legend').replaceChildren(...['innate','primary','secondary'].map(source=>
   element('span','origin-'+source,t(SOURCES[source]))));
- for(const key of [...Array.from({length:highest},(_,i)=>i+1),0,'innate']) {
+ for(const key of [0,...Array.from({length:highest},(_,i)=>i+1),'innate']) {
   const lane=element('section','lane');
   const label=key==='innate'?t('種族先天法術'):t(RINGS[key]);
   const header=element('header','lane-head');
@@ -254,61 +318,55 @@ function renderBoard(c,p) {
 }
 function card(c,p,s) {
  const used=c.spellUsed[s.id]||0;
- const {options,reason}=castChoices(c,p,s);
+ const {options}=castChoices(c,p,s);
  const source=origin(c,s);
  const e=element('article','spell origin-'+source+(!options.length||(limited(s)&&used>=s.count)?' spent':''));
- const picture=s.front||s.back;
- if(picture) {
-  const image=document.createElement('img');
-  image.alt=t('{0}法術卡',s.name);
-  image.src=picture;
-  image.loading='lazy';
-  const art=btn('',()=>view(s),'art');
-  art.setAttribute('aria-label',t('放大 {0}',s.name));
-  art.append(image);
-  e.append(art);
- }
  const body=element('div','spell-body');
  const head=element('div','spell-title');
- const edit=btn(t('編輯'),()=>spellEditor(s),'tiny');
- edit.setAttribute('aria-label',t('編輯 {0}',s.name));
- head.append(element('strong','',s.name),edit);
+ const name=element('div','spell-name');
+ const spellName=btn(s.name,()=>openCastMenu(c,s,spellName),'spell-name-button');
+ spellName.setAttribute('aria-expanded','false');
+ spellName.setAttribute('aria-controls','castMenu');
+ name.append(spellName);
+ e.oncontextmenu=event=>{
+  event.preventDefault();
+  openCastMenu(c,s,spellName,event.clientX||event.clientY?{x:event.clientX,y:event.clientY}:null);
+ };
+ if(s.front||s.back) {
+  const art=btn('',()=>view(s),'image-button');
+  const label=t('開啟 {0} 圖片',s.name);
+  art.setAttribute('aria-label',label);
+  art.title=label;
+  const icon=element('span','image-icon');
+  icon.setAttribute('aria-hidden','true');
+  art.append(icon);
+  name.append(art);
+ }
+ head.append(name);
+ if(editingSpells) {
+  const edit=btn(t('編輯'),()=>spellEditor(s),'tiny');
+  edit.setAttribute('aria-label',t('編輯 {0}',s.name));
+  head.append(edit);
+ }
  body.append(head);
  const badges=element('div','spell-meta');
  badges.append(element('span','source-label',t(SOURCES[source])));
  if(tracksTurns(c.rules)) badges.append(element('span','',t(CAST_TIMES[s.castTime||'action'])));
  if(s.source&&s.source!=='種族法術') badges.append(element('span','',t(s.source)));
  if(s.area==='innate') badges.append(element('span','',t(RINGS[s.ring])));
- if(s.front&&s.back) badges.append(element('span','',t('正／反')));
  body.append(badges);
  if(s.notes) body.append(element('p','',s.notes));
- const end=element('div','spell-end');
  if(limited(s)) {
   const remain=element('div','spell-meta');
   const rest=/short/i.test(s.mode)?t('短休／長休'):/long/i.test(s.mode)?t('長休'):t('手動恢復');
   remain.append(stars(s.count,used),ratio(s.count,used),element('span','',rest));
-  end.append(remain);
+  body.append(remain);
  }
- const use=btn(t('使用'),()=>cast(c,s,choice?.value||options[0]?.[0]),'cast');
- use.disabled=!options.length;
- use.setAttribute('aria-label',t('使用 {0}',s.name));
- let choice;
- if(options.length>1 || (options.length===1&&options[0][0]!=='free')) {
-  choice=select(options,options[0][0]);
-  choice.setAttribute('aria-label',t('施放方式 {0}',s.name));
-  const row=element('div','cast-row');
-  row.append(choice,use);
-  end.append(row);
- } else {
-  if(!options.length) use.textContent=reason?t('本回合無法使用'):t('無可用次數');
-  end.append(use);
-  if(reason) end.append(element('small','turn-block',reason));
- }
- body.append(end);
  e.append(body);
  return e;
 }
 function dialog(label,submitLabel,build,submit,destructive=false) {
+ closeCastMenu();
  const body=$('dialogBody');
  const form=element('form','form');
  form.noValidate=false;
@@ -720,24 +778,51 @@ function spellEditor(original,key=1,incoming=[]) {
   const oldColumns=$('board').childElementCount;
   render();
   if(!original && $('board').childElementCount>oldColumns && +ring.value) {
-   $('board').children[+ring.value-1]?.scrollIntoView({block:'nearest',inline:'nearest'});
+   $('board').children[+ring.value]?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
  });
  if(incoming[0]) setters.front(incoming[0]);
  if(incoming[1]) setters.back(incoming[1]);
 }
-function view(s) {
+function fillImageViewer(s,image,heading,toggle) {
+ const paired=Boolean(s.front&&s.back);
  let back=!s.front;
- const toggle=$('backSide');
- const flip=()=>{
-  $('viewImage').src=back?s.back:s.front;
-  $('viewTitle').textContent=s.name+'｜'+(back?t('反面'):t('正面'));
+ const display=()=>{
+  const side=back?t('反面'):t('正面');
+  image.src=back?s.back:s.front;
+  image.alt=t('{0}法術卡',s.name);
+  heading.textContent=paired?s.name+' · '+side:s.name;
   toggle.textContent=back?t('顯示正面'):t('顯示反面');
  };
- toggle.hidden=!(s.front&&s.back);
- toggle.onclick=()=>{back=!back;flip();};
- flip();
- viewer.showModal();
+ toggle.hidden=!paired;
+ toggle.onclick=()=>{back=!back;display();};
+ display();
+}
+function view(s) {
+ if(!s.front&&!s.back) return;
+ let popup;
+ try {
+  popup=window.open?.('about:blank','_blank','popup,width=840,height=800,resizable=yes,scrollbars=yes');
+  if(popup&&!popup.closed) {
+   popup.opener=null;
+   const doc=popup.document;
+   doc.documentElement.lang=locale;
+   doc.title=s.name;
+   doc.head.append(document.querySelector('style').cloneNode(true));
+   const pane=viewer.firstElementChild.cloneNode(true);
+   const close=pane.querySelector('#closeViewer');
+   close.onclick=()=>popup.close();
+   close.setAttribute('aria-label',t('關閉圖片'));
+   fillImageViewer(s,pane.querySelector('#viewImage'),pane.querySelector('#viewTitle'),pane.querySelector('#backSide'));
+   doc.body.append(pane);
+   popup.addEventListener('keydown',event=>{if(event.key==='Escape') popup.close();});
+   return;
+  }
+ } catch {
+  if(popup&&!popup.closed) popup.close();
+ }
+ fillImageViewer(s,$('viewImage'),$('viewTitle'),$('backSide'));
+ if(!viewer.open) viewer.showModal();
 }
 function recover(long) {
  const c=cNow(), p=pools(c);
@@ -1055,6 +1140,14 @@ $('log').ondblclick=e=>e.currentTarget.select();
 $('exportTxt').onclick=()=>download('\uFEFF'+$('log').value.replace(/\r?\n/g,'\r\n'),saveTitle()+'_'+t('戰鬥紀錄')+'.txt','text/plain;charset=utf-8');
 $('closeEditor').onclick=()=>editor.close();
 $('closeViewer').onclick=()=>viewer.close();
+$('layoutColumns').onclick=()=>setBoardLayout('columns');
+$('layoutRows').onclick=()=>setBoardLayout('rows');
+$('editSpells').onclick=()=>{
+ editingSpells=!editingSpells;
+ const c=cNow();
+ renderBoard(c,pools(c));
+};
+applyBoardLayout();
 $('scrollLeft').onclick=()=>$('board').scrollBy({left:-246,behavior:'smooth'});
 $('scrollRight').onclick=()=>$('board').scrollBy({left:246,behavior:'smooth'});
 viewer.onclick=e=>{if(e.target===viewer) viewer.close();};
@@ -1065,7 +1158,20 @@ $('language').onchange=()=>{
  render();
 };
 localizePage();
+window.addEventListener('pointerdown',e=>{
+ const menu=$('castMenu');
+ if(!menu.hidden&&!menu.contains(e.target)) closeCastMenu();
+});
+window.addEventListener('resize',()=>closeCastMenu(true));
+window.addEventListener('scroll',e=>{
+ const menu=$('castMenu');
+ if(!menu.hidden&&(e.target===window||!menu.contains(e.target))) closeCastMenu();
+},true);
 window.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!$('castMenu').hidden){
+  e.preventDefault();
+  closeCastMenu(true);
+ }
  if(e.ctrlKey&&e.key.toLowerCase()==='s'){e.preventDefault();if(!editor.open) save(e.shiftKey);}
  if(e.ctrlKey&&e.key.toLowerCase()==='o'){e.preventDefault();if(!editor.open) openFile();}
 });

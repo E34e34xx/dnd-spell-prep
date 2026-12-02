@@ -315,3 +315,10 @@ D&D 法術整備存檔	D&D 法术准备存档	D&D Spell Prep save	D&D 呪文準�
 招牌法術	招牌法术	Signature Spell	得意呪文	대표 주문
 獵人印記	猎人印记	Hunter’s Mark	ハンターズ・マーク	사냥꾼의 징표
 遊俠｜宿敵	游侠｜宿敌	Ranger · Favored Enemy	レンジャー・得意な敵	레인저 · 주적
+整備欄排列	准备区排列	Spell board layout	呪文ボードの配置	주문 보드 배열
+直排	纵排	Columns	縦並び	세로 배열
+橫排	横排	Rows	横並び	가로 배열
+開啟 {0} 圖片	打开 {0} 图片	Open image for {0}	{0}の画像を開く	{0} 이미지 열기
+完成編輯	完成编辑	Done editing	編集を終了	편집 완료
+使用 · {0}	使用 · {0}	Cast · {0}	発動・{0}	시전 · {0}
+在法術卡上按右鍵，或點法術名稱，再選擇「使用」及要消耗的法術位或次數。	右键点击法术卡，或点击法术名称，再选择“使用”及要消耗的法术位或次数。	Right-click a spell card or tap its name, then choose a Cast option with the slot or use to spend.	カードを右クリックするか呪文名を押し、消費するスロットや使用回数の発動項目を選びます。	주문 카드를 마우스 오른쪽 버튼으로 누르거나 이름을 터치한 뒤, 소모할 슬롯이나 횟수에 맞는 시전 항목을 선택하세요.
