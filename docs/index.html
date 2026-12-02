@@ -134,8 +134,11 @@ html[lang="zh-Hans"]{font-family:"Microsoft YaHei UI","Noto Sans SC",sans-serif}
 .layout-switch button[aria-pressed="true"]{border-color:#6e654f;background:#343325;color:var(--gold)}
 #board[data-layout="rows"]{display:grid;min-height:0;overflow-x:visible}
 #board[data-layout="rows"] .lane{width:100%;min-height:0}
-#board[data-layout="rows"] .lane-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
+#board[data-layout="rows"] .lane-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,147px),1fr));align-items:start}
 #board[data-layout="rows"] .empty{grid-column:1/-1}
+#board[data-layout="rows"] .spell-body>*{min-width:0}
+#board[data-layout="rows"] .spell-title{flex-wrap:wrap}
+#board[data-layout="rows"] .spell-name{max-width:100%}
 
 .board-help{color:var(--muted);font-size:13px;margin:0 0 10px}
 .spell-name-button{border:0;padding:0;background:transparent;text-align:left;font-weight:700;min-width:0}
